@@ -34,8 +34,13 @@ with st.sidebar:
     horizon = st.slider("Days to forecast", min_value=7, max_value=30, value=14)
     st.caption("Source: UCI Machine Learning Repository — Online Retail")
 
+@st.cache_data(show_spinner="Training the model…")
+def get_forecast(sales: pd.Series, days: int):
+    return train_and_forecast(sales, horizon=days)
+
+
 try:
-    result = train_and_forecast(daily_sales, horizon=horizon)
+    result = get_forecast(daily_sales, horizon)
 except ValueError as error:
     st.error(f"The dataset could not be used for forecasting: {error}")
     st.stop()
@@ -47,9 +52,14 @@ col3.metric("Holdout RMSE", f"£{result.rmse:,.2f}")
 col4.metric("7-day baseline MAE", f"£{result.baseline_mae:,.2f}")
 
 st.subheader("Historical sales and forecast")
-chart = pd.DataFrame({"Actual daily revenue": daily_sales})
-chart.loc[result.actual.index, "Holdout model prediction"] = result.predicted
-chart.loc[result.future.index, "Future forecast"] = result.future
+chart = pd.concat(
+    {
+        "Actual daily revenue": daily_sales,
+        "Holdout model prediction": result.predicted,
+        "Future forecast": result.future,
+    },
+    axis=1,
+).sort_index()
 st.line_chart(chart)
 
 st.subheader("Chronological holdout")
@@ -66,7 +76,7 @@ else:
 st.subheader(f"Next {horizon} days")
 future_frame = result.future.rename("Predicted revenue (GBP)").to_frame()
 future_frame.index.name = "Date"
-st.dataframe(future_frame.style.format({"Predicted revenue (GBP)": "£{:,.2f}"}), use_container_width=True)
+st.dataframe(future_frame.style.format({"Predicted revenue (GBP)": "£{:,.2f}"}), width="stretch")
 st.caption(
     "These are recursive point estimates from historical sales patterns, not guaranteed "
     "results or confidence intervals. The dataset covers one retailer and does not include "
